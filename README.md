@@ -137,12 +137,13 @@ is always `<=`.
 
 | Databricks type | Arrow |
 |---|---|
-| `TINYINT`/`SMALLINT`/`INT`/`BIGINT` | int8/int16/int32/int64 |
+| `TINYINT`/`SMALLINT`/`INT` | int32 (the first two via `cast(col as int)`) |
+| `BIGINT` | int64 |
 | `BOOLEAN` | boolean |
-| `FLOAT`/`DOUBLE` | float/double |
+| `FLOAT`/`DOUBLE` | double (`FLOAT` via `cast(col as double)`) |
 | `DECIMAL(p,s)` | decimal128(p,s) |
 | `STRING`, `VARIANT` | utf8 |
-| `BINARY` | binary |
+| `BINARY` | utf8, base64 via `base64(col)` |
 | `DATE` | date32 |
 | `TIMESTAMP` | timestamp, microsecond, `Etc/UTC` |
 | `TIMESTAMP_NTZ` | timestamp, microsecond, no time zone |
@@ -154,7 +155,8 @@ Arrow list/map/struct types and `INTERVAL` as a native Arrow duration -- not the
 this connector declares for them. To keep the declared schema honest, the connector detects such a
 column from the schema probe and rewrites its own projection: `to_json(`c`) as `c`` for
 array/map/struct, `cast(`c` as string) as `c`` for interval, every other column a plain backticked
-reference. A dataset with no such column reads exactly the SQL it always would (`select *`, or the
+reference. The same goes for the casts in the table: pz has no type for a `TINYINT`, `SMALLINT`, `FLOAT` or
+`BINARY` column. A dataset with no such column reads exactly the SQL it always would (`select *`, or the
 query verbatim); a `query:` read with one is instead wrapped as
 `select <projection> from (<query>) as pz_query`. `TIMESTAMP` is declared with time zone
 `"Etc/UTC"`, matching the wire.

@@ -80,6 +80,21 @@ public sealed class DbxReadPlanTests
     }
 
     [Fact]
+    public void A_widened_number_is_still_a_cursor_and_text_made_from_bytes_is_not()
+    {
+        var schema = DbxTypeMap.ToReadSchema(
+            new DbxResultSchema(2, [new DbxColumnInfo("n", "SMALLINT", "SHORT", 0), new DbxColumnInfo("raw", "BINARY", "BINARY", 1)]));
+        var config = new DbxReadConfig(Orders, null);
+        static DatasetSpec By(string cursor) => Spec() with { WatermarkCursor = cursor, WatermarkValue = "5" };
+
+        var plan = DbxReadPlan.Build(config, By("n"), ReadHints.None, schema, DbxRedactor.None);
+        Assert.Contains("cast(`n` as int) as `n`", plan.Sql);
+        Assert.Contains("(`n` > :pz_lower)", plan.Sql);
+        Assert.Equal("INT", Assert.Single(plan.Parameters!).Type);
+        Assert.Contains("PZDB0202", Assert.Throws<PzConnectorException>(() => DbxReadPlan.Build(config, By("raw"), ReadHints.None, schema, DbxRedactor.None)).Message);
+    }
+
+    [Fact]
     public void Unsupported_or_missing_cursor_is_PZDB0202()
     {
         var missing = Spec() with { WatermarkCursor = "nope", WatermarkValue = "1" };
