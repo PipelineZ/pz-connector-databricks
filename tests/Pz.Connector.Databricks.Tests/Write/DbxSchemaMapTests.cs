@@ -25,10 +25,10 @@ public sealed class DbxSchemaMapTests
     [InlineData(typeof(UInt32Type), typeof(long), "BIGINT")]
     [InlineData(typeof(FloatType), typeof(float), "FLOAT")]
     [InlineData(typeof(DoubleType), typeof(double), "DOUBLE")]
-    [InlineData(typeof(StringType), typeof(string), "STRING")]
-    [InlineData(typeof(LargeStringType), typeof(string), "STRING")]
-    [InlineData(typeof(BinaryType), typeof(byte[]), "BINARY")]
-    [InlineData(typeof(LargeBinaryType), typeof(byte[]), "BINARY")]
+    [InlineData(typeof(StringType), typeof(ReadOnlyMemory<char>), "STRING")]
+    [InlineData(typeof(LargeStringType), typeof(ReadOnlyMemory<char>), "STRING")]
+    [InlineData(typeof(BinaryType), typeof(ReadOnlyMemory<byte>), "BINARY")]
+    [InlineData(typeof(LargeBinaryType), typeof(ReadOnlyMemory<byte>), "BINARY")]
     [InlineData(typeof(BooleanType), typeof(bool), "BOOLEAN")]
     public void Plain_types_keep_their_parquet_logical_type(Type arrow, Type clr, string databricks)
     {
@@ -59,7 +59,7 @@ public sealed class DbxSchemaMapTests
         // NaiveTimestampAsString is a const bool: the branch it does not select is genuinely
         // unreachable (CS0162 under TreatWarningsAsErrors), so only the selected shape is asserted.
         Assert.True(DbxSchemaMap.NaiveTimestampAsString);
-        Assert.Equal(typeof(string), naive.SpoolField.ClrType);
+        Assert.Equal(typeof(ReadOnlyMemory<char>), naive.SpoolField.ClrType);
         Assert.Equal("TIMESTAMP_NTZ", naive.CastTo);
     }
 
@@ -67,13 +67,13 @@ public sealed class DbxSchemaMapTests
     public void Decimals_and_uint64_spool_as_strings_and_cast_back()
     {
         var dec = PlanOne(new Decimal128Type(38, 9));
-        Assert.Equal(typeof(string), dec.SpoolField.ClrType);
+        Assert.Equal(typeof(ReadOnlyMemory<char>), dec.SpoolField.ClrType);
         Assert.Equal("DECIMAL(38,9)", dec.DatabricksType);
         Assert.Equal("DECIMAL(38,9)", dec.CastTo);
         Assert.Equal("cast(`c` as DECIMAL(38,9)) as `c`", DbxSchemaMap.SelectExpression(dec));
 
         var u64 = PlanOne(UInt64Type.Default);
-        Assert.Equal(typeof(string), u64.SpoolField.ClrType);
+        Assert.Equal(typeof(ReadOnlyMemory<char>), u64.SpoolField.ClrType);
         Assert.Equal("DECIMAL(20,0)", u64.CastTo);
     }
 

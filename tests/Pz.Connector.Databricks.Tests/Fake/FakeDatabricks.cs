@@ -841,14 +841,14 @@ internal sealed partial class FakeDatabricks : HttpMessageHandler
     /// untyped one.</summary>
     private static object?[] ReadColumn(ParquetRowGroupReader group, DataField field, int rows)
     {
-        if (field.ClrType == typeof(string))
+        if (field.ClrType == typeof(ReadOnlyMemory<char>))
         {
             var text = new string?[rows];
             group.ReadAsync(field, text.AsMemory(), null).AsTask().GetAwaiter().GetResult();
             return [.. text.Select(v => (object?)v)];
         }
 
-        if (field.ClrType == typeof(byte[]))
+        if (field.ClrType == typeof(ReadOnlyMemory<byte>))
         {
             var blobs = new byte[]?[rows];
             group.ReadAsync(field, blobs.AsMemory(), null).AsTask().GetAwaiter().GetResult();

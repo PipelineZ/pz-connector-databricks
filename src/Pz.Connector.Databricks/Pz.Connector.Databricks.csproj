@@ -12,9 +12,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Pz.Connectors.Sdk" Version="0.22.0" />
-    <PackageReference Include="Pz.Connectors.Abstractions" Version="0.22.0" />
-    <PackageReference Include="Parquet.Net" Version="6.0.3" />
+    <PackageReference Include="Pz.Connectors.Sdk" Version="0.31.1" />
+    <PackageReference Include="Pz.Connectors.Abstractions" Version="0.31.1" />
+    <PackageReference Include="Parquet.Net" Version="6.1.0" />
   </ItemGroup>
 
   <ItemGroup>
