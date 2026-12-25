@@ -30,11 +30,6 @@ internal sealed class DbxSink(
             throw Refuse(DbxCodes.Write_BadWriteMode, $"{context}: write mode '{spec.Mode}' is not supported here; use append, replace, or merge");
         }
 
-        if (string.Equals(spec.SchemaPolicy, "evolve", StringComparison.Ordinal))
-        {
-            throw Refuse(DbxCodes.Write_BadOutputOption, $"{context}: schema evolution is not supported; use 'fail_on_change' and align the target by hand, or drop it and let the sink recreate it");
-        }
-
         if (spec.Mode == "merge")
         {
             if (spec.Keys.Count == 0)

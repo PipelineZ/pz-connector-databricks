@@ -55,10 +55,7 @@ internal sealed class DbxWriteSession(
         {
             var localFiles = await spool.CloseAsync().ConfigureAwait(false);
             var existing = await rest.GetTableAsync(target, $"{context}: looking up {target.FullName}", ct).ConfigureAwait(false);
-            if (spec.Mode != "replace")
-            {
-                EnsureColumnsPresent(existing, context);
-            }
+            var added = spec.Mode == "replace" ? [] : MissingColumns(existing, context);
 
             for (var i = 0; i < localFiles.Count; i++)
             {
@@ -68,6 +65,12 @@ internal sealed class DbxWriteSession(
             if (existing is null && spec.Mode is "append" or "merge")
             {
                 await RunAsync(DbxSql.CreateIfNotExists(target, columns), context, ct).ConfigureAwait(false);
+            }
+
+            if (added.Count > 0)
+            {
+                // After the uploads, so a failed upload leaves the target as it was.
+                await RunAsync(DbxSql.AddColumns(target, added), $"{context}: adding columns", ct).ConfigureAwait(false);
             }
 
             var statement = spec.Mode switch
@@ -127,26 +130,34 @@ internal sealed class DbxWriteSession(
         }
     }
 
-    /// <summary>Every write column must exist on an existing target, compared case-insensitively
-    /// as Databricks compares identifiers. Type differences are left to Spark's insert casts. Only
-    /// append and merge insert into the target as it stands; replace redefines its schema outright,
-    /// so a column the write does not carry is not a mismatch there.</summary>
-    private void EnsureColumnsPresent(DbxTableInfo? existing, string context)
+    /// <summary>The write columns an existing target lacks, compared case-insensitively as Databricks
+    /// compares identifiers: refused under <c>fail_on_change</c>, returned to be added under
+    /// <c>evolve</c>. A missing merge key is refused under both, because every existing row would hold a
+    /// null key and the merge would insert them all again. Type differences are left to Spark's insert
+    /// casts. Only append and merge insert into the target as it stands; replace redefines its schema
+    /// outright, so nothing can be missing there.</summary>
+    private IReadOnlyList<DbxColumnPlan> MissingColumns(DbxTableInfo? existing, string context)
     {
         if (existing is null)
         {
-            return;
+            return [];
         }
 
         var present = new HashSet<string>((existing.Columns ?? []).Select(c => c.Name ?? ""), StringComparer.OrdinalIgnoreCase);
-        var missing = columns.Where(c => !present.Contains(c.Name)).Select(c => c.Name).ToList();
-        if (missing.Count > 0)
+        var missing = columns.Where(c => !present.Contains(c.Name)).ToList();
+        var evolve = string.Equals(spec.SchemaPolicy, "evolve", StringComparison.OrdinalIgnoreCase);
+        var refused = missing.Where(c => !evolve || (spec.Mode == "merge" && spec.Keys.Contains(c.Name, StringComparer.Ordinal))).ToList();
+        if (refused.Count > 0)
         {
             throw new PzConnectorException(
                 DbxCodes.Message(DbxCodes.Write_TargetColumnMissing, cfg.Redactor,
-                    $"{context}: the target table {target.FullName} has no column {string.Join(", ", missing.Select(m => $"'{m}'"))} -- add it to the target, or drop the table and let the sink recreate it"),
+                    $"{context}: the target table {target.FullName} has no column {string.Join(", ", refused.Select(c => $"'{c.Name}'"))} -- "
+                    + (evolve ? "schema_policy 'evolve' does not add merge keys; " : "schema_policy 'evolve' adds missing columns; ")
+                    + "add it to the target, or drop the table and let the sink recreate it"),
                 isTransient: false);
         }
+
+        return missing;
     }
 
     private Task RunAsync(string sql, string context, CancellationToken ct) =>

@@ -19,7 +19,6 @@ public sealed class DbxSinkBehaviorTests
 
     [Theory]
     [InlineData("upsert", "fail_on_change", "PZDB0301")]
-    [InlineData("append", "evolve", "PZDB0307")]
     public async Task Bad_mode_or_policy_is_refused_offline(string mode, string policy, string code)
     {
         var fake = new FakeDatabricks();

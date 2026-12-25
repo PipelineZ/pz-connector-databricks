@@ -256,12 +256,18 @@ instead casts the spooled string with `cast(col as timestamp_ntz)`, which round-
 
 ### Schema policy
 
-Only `fail_on_change` (the default) is supported: when the target already exists, every write
-column must already be present on it (case-insensitive name match), or the write is refused naming
-what's missing. `schema_policy: evolve` is refused outright (`PZDB0307`) -- align the target by
-hand, or drop it and let the sink recreate it. Type differences between the write and an existing
-target are not checked here; they are left to Spark's own insert-cast rules. An extra column the
-write doesn't mention is left alone.
+- **`fail_on_change`** (the default): when the target already exists, every write column must already be
+  present on it (case-insensitive name match), or the write is refused naming what's missing
+  (`PZDB0304`).
+- **`evolve`**: missing columns are added with one `alter table ... add columns`, just before the statement
+  that writes the rows. They are nullable, and existing rows read null. It never changes a column's type,
+  never drops a column, and refuses a missing merge key: every existing row would hold a null key, so the
+  merge would insert them all again. If the write then fails, the new, empty columns stay; the next run
+  finds them and carries on. This needs `MODIFY` on the table.
+
+`replace` redefines the table, so neither policy has anything to check. Type differences between the write
+and an existing target are not checked here; they are left to Spark's own insert-cast rules. An extra
+column the write doesn't mention is left alone.
 
 ### Cost
 
@@ -304,7 +310,7 @@ Every failure is `databricks: PZDB####: <redacted text>`.
 | `PZDB0304` | the existing target is missing a column the write needs (`fail_on_change`) |
 | `PZDB0305` | uploading a spool file to the staging volume failed; it inherits the transience of the HTTP failure underneath it |
 | `PZDB0306` | the target statement (insert/replace/merge) failed |
-| `PZDB0307` | a write output option is unknown, or `schema_policy: evolve` was requested |
+| `PZDB0307` | a write output option is unknown |
 | `PZDB0401` | `401`/`403` -- check the token or the service principal's permissions on the warehouse and catalog |
 | `PZDB0402` | an HTTP failure. From the workspace: `429`/`502`/`503`/`504` or a network failure before any response are transient, while any other status (`400`, `404`, `409`, `500`, ...) carries the same code and is not retried. From a presigned chunk link, `429` and every `5xx` are transient (the storage service, not the control plane, answered) |
 | `PZDB0403` | the OAuth token endpoint refused the client credentials |
