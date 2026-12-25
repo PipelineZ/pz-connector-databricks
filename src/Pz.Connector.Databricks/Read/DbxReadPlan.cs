@@ -1,3 +1,4 @@
+using Apache.Arrow.Types;
 using Pz.Connectors.Abstractions;
 
 namespace Pz.Connector.Databricks;
@@ -10,7 +11,8 @@ namespace Pz.Connector.Databricks;
 ///
 /// <para>A dataset with no serialized column (see <see cref="DbxReadSchema.HasSerializedColumns"/>)
 /// renders exactly the SQL it always has -- <c>select *</c>, or the user's query verbatim. Only when
-/// the read schema has at least one <c>ARRAY</c>/<c>MAP</c>/<c>STRUCT</c>/<c>INTERVAL</c> column does
+/// the read schema has at least one <c>ARRAY</c>/<c>MAP</c>/<c>STRUCT</c>/<c>INTERVAL</c> column, or one of a
+/// type pz cannot load (<c>SMALLINT</c>, <c>TINYINT</c>, <c>FLOAT</c>, <c>BINARY</c>), does
 /// the projection become explicit (table mode) or the query get wrapped as a derived table (query
 /// mode), because only then is there something to serialize.</para></summary>
 internal sealed record DbxReadPlan(string Sql, DbxParameter[]? Parameters)
@@ -58,11 +60,12 @@ internal sealed record DbxReadPlan(string Sql, DbxParameter[]? Parameters)
             var field = schema.Schema.GetFieldByName(cursor)
                 ?? throw Unsupported(redactor, $"watermark cursor column '{cursor}' is not in the read schema");
 
-            // The declared Arrow type of a serialized column is utf8 like any ordinary string column,
+            // A widened number still compares as itself. The declared Arrow type of any other serialized
+            // column is utf8 like any ordinary string column,
             // so ParameterType alone would accept it; its values are computed by the projection, not
             // stored, and cannot be compared against as a statement parameter.
             var column = schema.Columns.FirstOrDefault(c => c.Name == cursor);
-            if (column?.SerializeExpression is not null)
+            if (column?.SerializeExpression is not null && field.DataType is StringType)
             {
                 throw Unsupported(redactor, $"watermark cursor column '{cursor}' is serialized in the read statement and cannot be a statement parameter");
             }

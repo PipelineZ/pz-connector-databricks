@@ -40,7 +40,9 @@ internal static partial class DbxTypeMap
     /// <summary>The projection this column's declared type needs so the statement's result agrees
     /// with the utf8 this connector declares for it: <c>to_json(...)</c> for <c>ARRAY</c>/<c>MAP</c>/
     /// <c>STRUCT</c>, <c>cast(... as string)</c> for <c>INTERVAL</c>, <see langword="null"/> for
-    /// everything else (a bare column reference is enough).</summary>
+    /// everything else (a bare column reference is enough). The rest are types pz cannot load, one of
+    /// which fails the whole read with PZ0501: small integers are cast to <c>int</c>, <c>FLOAT</c> to
+    /// <c>double</c>, and <c>BINARY</c> becomes base64 text, as pz does for its own sources.</summary>
     public static string? SerializeExpression(string typeText, string typeName, string quotedColumn)
     {
         var text = typeText.Trim();
@@ -50,6 +52,9 @@ internal static partial class DbxTypeMap
         {
             "ARRAY" or "MAP" or "STRUCT" => $"to_json({quotedColumn})",
             "INTERVAL" => $"cast({quotedColumn} as string)",
+            "SMALLINT" or "SHORT" or "TINYINT" or "BYTE" => $"cast({quotedColumn} as int)",
+            "FLOAT" or "REAL" => $"cast({quotedColumn} as double)",
+            "BINARY" => $"base64({quotedColumn})",
             _ => null,
         };
     }
@@ -61,14 +66,10 @@ internal static partial class DbxTypeMap
         switch (head)
         {
             case "BIGINT" or "LONG": return Int64Type.Default;
-            case "INT" or "INTEGER": return Int32Type.Default;
-            case "SMALLINT" or "SHORT": return Int16Type.Default;
-            case "TINYINT" or "BYTE": return Int8Type.Default;
+            case "INT" or "INTEGER" or "SMALLINT" or "SHORT" or "TINYINT" or "BYTE": return Int32Type.Default;
             case "BOOLEAN": return BooleanType.Default;
-            case "FLOAT" or "REAL": return FloatType.Default;
-            case "DOUBLE": return DoubleType.Default;
-            case "STRING" or "CHAR" or "VARCHAR" or "VARIANT" or "INTERVAL" or "ARRAY" or "MAP" or "STRUCT": return StringType.Default;
-            case "BINARY": return BinaryType.Default;
+            case "DOUBLE" or "FLOAT" or "REAL": return DoubleType.Default;
+            case "STRING" or "CHAR" or "VARCHAR" or "VARIANT" or "INTERVAL" or "ARRAY" or "MAP" or "STRUCT" or "BINARY": return StringType.Default;
             case "DATE": return Date32Type.Default;
             case "TIMESTAMP": return new TimestampType(TimeUnit.Microsecond, "Etc/UTC");
             case "TIMESTAMP_NTZ": return new TimestampType(TimeUnit.Microsecond, (string?)null);
@@ -89,8 +90,6 @@ internal static partial class DbxTypeMap
     {
         Int64Type => "BIGINT",
         Int32Type => "INT",
-        Int16Type => "SMALLINT",
-        Int8Type => "TINYINT",
         Decimal128Type d => $"DECIMAL({d.Precision},{d.Scale})",
         Date32Type or Date64Type => "DATE",
         TimestampType t => string.IsNullOrEmpty(t.Timezone) ? "TIMESTAMP_NTZ" : "TIMESTAMP",
