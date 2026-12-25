@@ -134,7 +134,7 @@ public sealed class DbxParquetSpoolTests
     {
         var naiveSchema = new Schema([new Field("ts", new TimestampType(TimeUnit.Microsecond, (string?)null), true)], null);
         var columns = DbxSchemaMap.Plan(naiveSchema, "out");
-        Assert.Equal(typeof(string), columns[0].SpoolField.ClrType);
+        Assert.Equal(typeof(ReadOnlyMemory<char>), columns[0].SpoolField.ClrType);
         Assert.Equal("TIMESTAMP_NTZ", columns[0].CastTo);
         Assert.Equal("cast(`ts` as TIMESTAMP_NTZ) as `ts`", DbxSchemaMap.SelectExpression(columns[0]));
 

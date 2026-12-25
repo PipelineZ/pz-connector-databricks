@@ -79,7 +79,7 @@ public sealed class DbxNestedWriteTests
             await using var reader = await ParquetReader.CreateAsync(stream);
             using var group = reader.OpenRowGroupReader(0);
             var field = reader.Schema.DataFields[0];
-            Assert.Equal(typeof(string), field.ClrType);
+            Assert.Equal(typeof(ReadOnlyMemory<char>), field.ClrType);
             var read = new string?[2];
             await group.ReadAsync(field, read.AsMemory(), null);
             Assert.Equal("[\"a\",\"b\"]", read[0]);
