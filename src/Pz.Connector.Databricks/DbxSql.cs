@@ -30,6 +30,10 @@ internal static partial class DbxSql
     public static string CreateIfNotExists(TableRef target, IReadOnlyList<DbxColumnPlan> columns) =>
         $"create table if not exists {target.Quoted} ({string.Join(", ", columns.Select(c => $"{Q(c.Name)} {c.DatabricksType}"))})";
 
+    /// <summary>Added columns are nullable, and existing rows read null.</summary>
+    public static string AddColumns(TableRef target, IReadOnlyList<DbxColumnPlan> columns) =>
+        $"alter table {target.Quoted} add columns ({string.Join(", ", columns.Select(c => $"{Q(c.Name)} {c.DatabricksType}"))})";
+
     public static string Append(TableRef target, IReadOnlyList<DbxColumnPlan> columns, string volumeDir) =>
         $"insert into {target.Quoted} ({ColumnList(columns)}) select {Selection(columns)} from {ParquetSource(volumeDir)}";
 

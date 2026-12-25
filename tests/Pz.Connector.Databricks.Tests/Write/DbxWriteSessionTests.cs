@@ -68,6 +68,53 @@ public sealed class DbxWriteSessionTests
         Assert.Empty(fake.Uploads);
     }
 
+    [Theory]
+    [InlineData("append")]
+    [InlineData("merge")]
+    public async Task Evolve_adds_missing_columns_before_the_write_and_only_once(string mode)
+    {
+        var fake = new FakeDatabricks();
+        var table = fake.Tables["main.sales.orders_out"] = new FakeTable(("ID", Int64Type.Default));
+        table.Rows.Add([7L]);
+        var spec = Spec(mode, mode == "merge" ? ["id"] : []) with { SchemaPolicy = "evolve" };
+
+        await CommitAsync(fake, spec, (8, "a"));
+        await CommitAsync(fake, spec, (9, "b"));
+
+        Assert.Equal("alter table `main`.`sales`.`orders_out` add columns (`name` STRING)",
+            Assert.Single(fake.Statements, s => s.StartsWith("alter table", StringComparison.Ordinal)));
+        Assert.StartsWith("alter table", fake.Statements[0]);
+        var rows = fake.Tables["main.sales.orders_out"].Rows.OrderBy(r => (long)r[0]!).ToList();
+        Assert.Equal(new object?[] { null, "a", "b" }, rows.Select(r => r[1]));
+    }
+
+    [Fact]
+    public async Task Evolve_refuses_a_missing_merge_key_and_adds_nothing()
+    {
+        var fake = new FakeDatabricks();
+        fake.Tables["main.sales.orders_out"] = new FakeTable(("other", StringType.Default));
+
+        var ex = await Assert.ThrowsAsync<PzConnectorException>(
+            () => CommitAsync(fake, Spec("merge", "id") with { SchemaPolicy = "evolve" }, (1, "a")));
+
+        Assert.Contains("PZDB0304", ex.Message);
+        Assert.Contains("has no column 'id' -- schema_policy 'evolve' does not add merge keys", ex.Message);
+        Assert.Empty(fake.Statements);
+        Assert.Empty(fake.Uploads);
+    }
+
+    [Fact]
+    public async Task Evolve_changes_nothing_for_a_new_target_or_a_replace()
+    {
+        var fake = new FakeDatabricks();
+        await CommitAsync(fake, Spec("append") with { SchemaPolicy = "evolve" }, (1, "a"));
+        fake.Tables["main.sales.orders_out"] = new FakeTable(("gone", StringType.Default));
+        await CommitAsync(fake, Spec("replace") with { SchemaPolicy = "evolve" }, (1, "a"));
+
+        Assert.DoesNotContain(fake.Statements, s => s.StartsWith("alter table", StringComparison.Ordinal));
+        Assert.Equal(["id", "name"], fake.Tables["main.sales.orders_out"].Columns.Select(c => c.Name));
+    }
+
     [Fact]
     public async Task Replace_runs_create_or_replace_and_merge_runs_merge()
     {

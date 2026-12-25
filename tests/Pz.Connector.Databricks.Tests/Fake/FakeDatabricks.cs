@@ -638,6 +638,18 @@ internal sealed partial class FakeDatabricks : HttpMessageHandler
             return true;
         }
 
+        var alter = AddColumnsPattern().Match(sql);
+        if (alter.Success)
+        {
+            var old = Tables[Key(alter)];
+            var added = SplitTopLevel(alter.Groups["cols"].Value).Select(c => c.Split(' ', 2)).Select(p => (p[0].Trim('`'), TypeOf(p[1]))).ToArray();
+            var wider = new FakeTable([.. old.Columns, .. added]);
+            wider.Rows.AddRange(old.Rows.Select(row => (object?[])[.. row, .. new object?[added.Length]]));
+            Tables[Key(alter)] = wider;
+            statement.Inline = [];
+            return true;
+        }
+
         var insert = InsertPattern().Match(sql);
         if (insert.Success)
         {
@@ -954,6 +966,9 @@ internal sealed partial class FakeDatabricks : HttpMessageHandler
 
     [GeneratedRegex(@"^create table if not exists `(?<c>[^`]+)`\.`(?<s>[^`]+)`\.`(?<t>[^`]+)` \((?<cols>.+)\)$", RegexOptions.Singleline)]
     private static partial Regex CreatePattern();
+
+    [GeneratedRegex(@"^alter table `(?<c>[^`]+)`\.`(?<s>[^`]+)`\.`(?<t>[^`]+)` add columns \((?<cols>.+)\)$", RegexOptions.Singleline)]
+    private static partial Regex AddColumnsPattern();
 
     [GeneratedRegex(@"^insert into `(?<c>[^`]+)`\.`(?<s>[^`]+)`\.`(?<t>[^`]+)` \(.+?\) select (?<sel>.+) from parquet\.`(?<dir>[^`]+)/`$", RegexOptions.Singleline)]
     private static partial Regex InsertPattern();
